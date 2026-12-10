@@ -131,6 +131,12 @@
   table.taper{border-collapse:collapse;width:100%;font-size:13px;margin-top:4px;}
   table.taper td,table.taper th{border:1px solid var(--line);padding:6px 8px;text-align:left;}
   table.taper th{background:var(--pink-l);}
+  /* v5.9 Letroz dose marking */
+  .letroz-marks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+  .letroz-mark{flex:1 1 18%;min-width:56px;padding:10px 4px;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:13px;font-weight:700;cursor:pointer;color:#4a3a43;}
+  .letroz-mark small{display:block;font-weight:600;font-size:11px;margin-top:2px;}
+  .letroz-mark.taken{background:#d9f7e3;border-color:#2e9e5b;color:#14532d;}
+  body.dark .letroz-mark{background:var(--card);color:var(--ink);}
   .small{font-size:12px;color:var(--muted);}
   #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#1f2937;color:#fff;
     border-radius:999px;padding:9px 16px;font-size:13px;font-weight:700;z-index:60;display:none;box-shadow:var(--shadow);}
@@ -1093,11 +1099,14 @@ body.dark .sum-title{color:var(--pink);}
   <p>Period Day 1: <b>9 Dec 2026</b></p>
   <table class="taper">
     <tr><th>Medicine</th><th>When</th></tr>
-    <tr><td><b>Letroz 2.5 mg</b> — 1 tablet daily</td><td><b>10, 11, 12, 13, 14 Dec</b> (Day 2–6), same time daily</td></tr>
+    <tr><td><b>Letroz 2.5 mg</b> — 1 tablet daily</td><td><b>8 pm nightly, 10–14 Dec</b> (Day 2–6). First dose night of 10 Dec.</td></tr>
     <tr><td><b>Tonfolic</b></td><td>Daily, continue</td></tr>
     <tr><td><b>Ecosprin 75</b></td><td>Daily, continue</td></tr>
     <tr><td><b>Follicular study</b></td><td><b>20 or 21 Dec</b> (Day 12/13)</td></tr>
   </table>
+  <p><b>Mark Letroz dose taken</b> — tap a date after taking the 8 pm tablet. Tap again to unmark.</p>
+  <div class="letroz-marks" id="letrozMarks"></div>
+  <p class="small" id="letrozSummary"></p>
 </section>
 
 <section class="info" id="cycle"></section>
@@ -1136,7 +1145,7 @@ body.dark .sum-title{color:var(--pink);}
   <p>Log period days honestly. Jaanu estimates the fertile window from your logged period start (about cycle days 10–17) and marks those cards 🌸 — but only in Month 3, and only if gutka and alcohol are at zero and the checks (TSH result) are in. Otherwise Month 3 becomes a correction month and trying shifts one cycle. <b>Do not restart the thyroid tablet on your own.</b></p>
   <h3>💾 Saving &amp; sync</h3>
   <p class="small">Everything saves on this phone first — it works fully offline. When the phone is online it also syncs to the family Firebase (project jaanu-ac156, collection <code>jaanu_days</code>). If sync is not set up yet you will see "saved on this phone — will sync later" and nothing is lost.</p>
-  <p class="small">App version: <b>v5.8</b> · If this number looks older on your phone, the phone has not picked up the latest update yet — close the app fully and reopen it.</p>
+  <p class="small">App version: <b>v5.9</b> · If this number looks older on your phone, the phone has not picked up the latest update yet — close the app fully and reopen it.</p>
 </section>
 
 <nav class="bottomnav">
@@ -1427,7 +1436,7 @@ function blankDay(iso){
      coffee logged. Days already saved are never touched — getDay only
      creates this for days that have no saved record. Future days keep
      sleep null (they show "–" until their day comes). */
-  return { gutka: null, gum: null, alcohol: null, walkMin: null, water: null, sleep: (iso && iso <= todayISO() ? 7 : null), walk: false, food: false, coffee: null, period: false, mood: null, note: '', updatedAt: 0 };
+  return { gutka: null, gum: null, alcohol: null, walkMin: null, water: null, sleep: (iso && iso <= todayISO() ? 7 : null), walk: false, food: false, coffee: null, period: false, mood: null, note: '', letrozTaken: false, updatedAt: 0 };
 }
 function getDay(iso){ if (!days[iso]) days[iso] = blankDay(iso); return days[iso]; }
 
@@ -1641,7 +1650,7 @@ function renderAll(){
   renderHeader();
   buildMap();
   const f = cardEl(focusIso || todayISO()); if (f) f.classList.add('focus');
-  setMotive(); renderProgress(); renderCycle(); renderReports();
+  setMotive(); renderProgress(); renderCycle(); renderReports(); renderLetrozMarks();
 }
 function renderHeader(){
   const s = computeStats();
@@ -2387,6 +2396,30 @@ try { const s = localStorage.getItem('jaanu_dark'); darkOn = s === '1' ? true : 
 function applyDark(){ document.body.classList.toggle('dark', darkOn); const b = document.getElementById('darkBtn'); if (b) b.textContent = darkOn ? '☀️' : '🌙'; }
 document.getElementById('darkBtn').addEventListener('click', () => { darkOn = !darkOn; try { localStorage.setItem('jaanu_dark', darkOn ? '1' : '0'); } catch(e){} applyDark(); });
 applyDark();
+
+/* ---------- v5.9 Letroz dose marking (10-14 Dec 2026, 8 pm nightly) ---------- */
+const LETROZ_DATES = ['2026-12-10','2026-12-11','2026-12-12','2026-12-13','2026-12-14'];
+function renderLetrozMarks(){
+  const box = document.getElementById('letrozMarks'); if (!box) return;
+  let taken = 0;
+  box.innerHTML = LETROZ_DATES.map(iso => {
+    const on = !!(days[iso] && days[iso].letrozTaken); if (on) taken++;
+    const label = iso.slice(8) + ' Dec';
+    return '<button type="button" class="letroz-mark' + (on ? ' taken' : '') + '" data-letroz="' + iso + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '○ ') + label + '<small>' + (on ? 'Taken' : 'Not taken') + ' · 8 pm</small></button>';
+  }).join('');
+  const sum = document.getElementById('letrozSummary');
+  if (sum) sum.textContent = taken + ' of 5 Letroz doses marked taken.';
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest ? e.target.closest('[data-letroz]') : null;
+  if (!btn) return;
+  const iso = btn.getAttribute('data-letroz');
+  const d = getDay(iso);
+  d.letrozTaken = !d.letrozTaken;
+  d.updatedAt = Date.now();
+  saveLocal(); queueCloudSave(iso); renderLetrozMarks();
+  if (typeof toast === 'function') toast(d.letrozTaken ? 'Letroz marked taken ✓' : 'Letroz mark removed');
+});
 
 /* ---------- boot ---------- */
 window.__jaanuRerender = () => { renderAll(); scrollToISO(focusIso || todayISO(), false); };
@@ -3770,7 +3803,7 @@ try {
     await setDoc(doc(db, 'jaanu_days', iso), {
       date: iso, gutka: data.gutka, gum: data.gum, alcohol: data.alcohol,
       walk: !!data.walk, walkMin: data.walkMin ?? null, water: data.water ?? null, sleep: data.sleep ?? null, food: !!data.food, coffee: data.coffee ?? null, period: !!data.period,
-      mood: data.mood || null, note: data.note || '',
+      mood: data.mood || null, note: data.note || '', letrozTaken: !!data.letrozTaken,
       updatedAt: data.updatedAt || Date.now(), uid: user.uid
     }, { merge: true });
   };
@@ -3808,7 +3841,7 @@ try {
           local[iso] = {
             gutka: c.gutka ?? null, gum: c.gum ?? null, alcohol: c.alcohol ?? null,
             walk: !!c.walk, walkMin: c.walkMin ?? null, water: c.water ?? null, sleep: c.sleep ?? null, food: !!c.food, coffee: c.coffee ?? null, period: !!c.period,
-            mood: c.mood || null, note: c.note || '', updatedAt: c.updatedAt || 0
+            mood: c.mood || null, note: c.note || '', letrozTaken: !!c.letrozTaken, updatedAt: c.updatedAt || 0
           };
           changedDays[iso] = local[iso];
           changed = true;
